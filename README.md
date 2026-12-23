@@ -16,19 +16,7 @@ agent. Depends on [`pi-confinement-core`](https://github.com/VadimAib/pi-confine
 
 ## Interoperability
 
-`pi-agent-brief ≥1.1.0` subscribes to `pi-confinement:state` on the host's shared event bus (`pi.events`). The extension publishes `{ level, enabled, probeError? }` on that channel:
-
-- `level`: `"none"` | `"policy"` | `"kernel"` — the proven sandbox level
-- `enabled`: whether the guard is on (`/confine on` / `off`)
-- `probeError`: present only when the backend probe failed; pi-agent-brief treats this as `unavailable` and **fail-closes** — a job never runs unsandboxed with only a warning
-
-Published on `session_start`, `session_before_switch`, `probe`, and the `on`/`off` commands. Without a subscriber the event is best-effort — the channel is optional and nothing breaks.
-
-The channel name is exported as `CONFINEMENT_STATE_CHANNEL` from `index.ts`.
-
-### Wire contract
-
-`level` in the event payload is always one of `"none"`, `"policy"`, `"kernel"` — **never `"unavailable"`**. When the backend probe fails, `pi-confinement` sends `level: "none"` together with `probeError: <reason>`. Consumers such as `pi-agent-brief` interpret any `probeError` as `"unavailable"` locally and fail closed: the status line renders `confinement: unavailable (<reason>)`, but the event payload itself keeps `level: "none"`.
+`pi-agent-brief ≥1.1.0` subscribes to `pi-confinement:state`. It interprets a `probeError` as `unavailable` and fail-closes: a job never runs unsandboxed with only a warning. Without a subscriber the event is best-effort — the channel is optional and nothing breaks.
 
 ## Install
 
