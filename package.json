@@ -1,6 +1,6 @@
 {
   "name": "pi-confinement",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "Confinement status line, /confine command, and tool_call guard for Pi. Depends on pi-confinement-core.",
   "license": "MIT",
@@ -34,10 +34,10 @@
   "scripts": {
     "typecheck": "tsc -p .dev/tsconfig.json --noEmit",
     "test": "npm run test:harness && npm run test:debts && npm run test:gate",
-    "test:harness": "node --experimental-strip-types .dev/tests/harness.mjs",
-    "test:debts": "node --experimental-strip-types .dev/tests/debts.mjs",
-    "test:gate": "node --experimental-strip-types .dev/tests/gate.mjs",
-    "test:before": "node --experimental-strip-types .dev/tests/before.mjs",
+    "test:harness": "npx tsx .dev/tests/harness.mjs && npx tsx .dev/tests/publish.test.mjs",
+    "test:debts": "npx tsx .dev/tests/debts.mjs",
+    "test:gate": "npx tsx .dev/tests/gate.mjs",
+    "test:before": "npx tsx .dev/tests/before.mjs",
     "version:check": "node --experimental-strip-types .dev/check-version.mjs"
   },
   "peerDependencies": {
@@ -46,7 +46,7 @@
     "typebox": ">=1.3.0 <2"
   },
   "dependencies": {
-    "pi-confinement": "^0.1.0",
+    "pi-confinement": "^0.2.0",
     "pi-confinement-core": "^0.1.0"
   },
   "devDependencies": {
