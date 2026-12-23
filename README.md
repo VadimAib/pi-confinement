@@ -12,6 +12,11 @@ agent. Depends on [`pi-confinement-core`](https://github.com/VadimAib/pi-confine
 | `confinement_status` tool | Report the active level and policy from the LLM |
 | `tool_call` guard | Advisory blocking of `read`/`write`/`edit`. Deny wins over allow |
 | Widget | `pi-confinement` widget key with level, policy, and session grants |
+| pi.events | Publishes the active state on the host's shared bus, channel `pi-confinement:state` (exported as `CONFINEMENT_STATE_CHANNEL`), payload `{ level, enabled, probeError? }`. Published on `session_start`, `session_before_switch`, `probe`, `on`, `off` |
+
+## Interoperability
+
+`pi-agent-brief ≥1.1.0` subscribes to `pi-confinement:state`. It interprets a `probeError` as `unavailable` and fail-closes: a job never runs unsandboxed with only a warning. Without a subscriber the event is best-effort — the channel is optional and nothing breaks.
 
 ## Install
 
