@@ -2,10 +2,10 @@
 
 ## [Unreleased]
 
-### Release hold
+## [0.3.1] - 2026-12-23
 
-No new release is planned until more substantial changes accumulate. The package remains
-at `0.3.0` on npm; all checks (`typecheck`, `test`) pass on `main`.
+### Fixed
+- `package.json`: removed self-dependency `"pi-confinement": "^0.2.0"` from `dependencies` — a copy-paste error. `pi-confinement-core` remains the only runtime dependency.
 
 ## [0.3.0] - 2026-12-23
 

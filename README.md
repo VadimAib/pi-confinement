@@ -101,11 +101,9 @@ bump the version if npm already holds the same or a higher one.
 No git tag and no GitHub release are created from a commit. Install from the npm
 registry or from the `main` branch on GitHub (see Install above).
 
-### Release hold
-
-No new release is planned until more substantial changes accumulate. The package stays at
-`0.3.0` on npm; `npm test` passes (harness 7/7, debts 9/9, gate PASSED). When a release is
-made, publish `pi-confinement-core` first, then `pi-confinement` (see Publish order above).
+The package is at `0.3.1` on `main`; `npm test` passes (harness 7/7, debts 9/9, gate PASSED).
+When a release is made, publish `pi-confinement-core` first, then `pi-confinement`
+(see Publish order above).
 
 ## What this does not cover
 

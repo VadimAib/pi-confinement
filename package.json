@@ -1,6 +1,6 @@
 {
   "name": "pi-confinement",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "description": "Confinement status line, /confine command, and tool_call guard for Pi. Depends on pi-confinement-core.",
   "license": "MIT",
