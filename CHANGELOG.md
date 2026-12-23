@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Release hold
+
+No new release is planned until more substantial changes accumulate. The package remains
+at `0.3.0` on npm; all checks (`typecheck`, `test`) pass on `main`.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added
