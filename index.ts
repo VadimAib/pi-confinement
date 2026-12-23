@@ -62,8 +62,24 @@ let state: ConfinementState = {
 /** The policy file fingerprint the current state was built from. */
 let policyStamp = "";
 
+/** Event channel shared with other extensions (pi-agent-brief listens on it). */
+export const CONFINEMENT_STATE_CHANNEL = "pi-confinement:state";
+
+/** Publish the current confinement state on the host's shared event bus. */
+function publishState(pi: ExtensionAPI): void {
+  try {
+    pi.events.emit(CONFINEMENT_STATE_CHANNEL, {
+      level: state.level,
+      enabled: state.enabled,
+      ...(state.probeError !== undefined ? { probeError: state.probeError } : {}),
+    });
+  } catch {
+    // The event bus is best-effort; a failure here must not block the status line.
+  }
+}
+
 /** Load the policy, probe the backend, and repaint the status line and widget. */
-async function refreshLevel(ctx: ExtensionContext): Promise<void> {
+async function refreshLevel(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void> {
   const next = await resolveState(ctx.cwd, probePolicy, loadPolicy);
   // Session grants and the on/off switch survive a refresh.
   next.enabled = state.enabled;
@@ -73,6 +89,7 @@ async function refreshLevel(ctx: ExtensionContext): Promise<void> {
   policyStamp = policyFingerprint(ctx.cwd);
   updateStatus(ctx);
   updateWidget(ctx);
+  publishState(pi);
 }
 
 /**
@@ -82,9 +99,9 @@ async function refreshLevel(ctx: ExtensionContext): Promise<void> {
  * status line follows an edit to `.pi/sandbox.json` without a file watcher. One `statSync`
  * when nothing changed; a load and a probe only when it did.
  */
-async function refreshIfStale(ctx: ExtensionContext): Promise<void> {
+async function refreshIfStale(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void> {
   if (policyFingerprint(ctx.cwd) === policyStamp) return;
-  await refreshLevel(ctx);
+  await refreshLevel(pi, ctx);
 }
 
 function updateStatus(ctx: ExtensionContext): void {
@@ -155,7 +172,7 @@ function registerConfineCommand(pi: ExtensionAPI): void {
           break;
         }
         case "probe": {
-          await refreshLevel(ctx);
+          await refreshLevel(pi, ctx);
           if (state.probeError) {
             ctx.ui.notify(`probe failed: ${state.probeError}`, "error");
           } else {
@@ -190,6 +207,7 @@ function registerConfineCommand(pi: ExtensionAPI): void {
           state.enabled = true;
           updateStatus(ctx);
           updateWidget(ctx);
+          publishState(pi);
           ctx.ui.notify("confinement enabled", "info");
           break;
         }
@@ -197,6 +215,7 @@ function registerConfineCommand(pi: ExtensionAPI): void {
           state.enabled = false;
           updateStatus(ctx);
           updateWidget(ctx);
+          publishState(pi);
           ctx.ui.notify("confinement disabled", "info");
           break;
         }
@@ -305,7 +324,7 @@ function registerToolCallGuard(pi: ExtensionAPI): void {
   pi.on("tool_call", async (event, ctx) => {
     // The guard is the only hook that runs often enough to notice an edited policy
     // without a watcher. One stat when nothing changed.
-    await refreshIfStale(ctx);
+    await refreshIfStale(pi, ctx);
     // Fail closed: if the probe failed or the policy could not be loaded, refuse all
     // tool calls. The status line already says `unavailable (reason)`; the guard must
     // match — never continue unsandboxed with only a warning.
@@ -346,11 +365,11 @@ function registerToolCallGuard(pi: ExtensionAPI): void {
 
 export default function (pi: ExtensionAPI): void {
   pi.on("session_start", async (_event, ctx) => {
-    await refreshLevel(ctx);
+    await refreshLevel(pi, ctx);
   });
 
   pi.on("session_before_switch", async (_event, ctx) => {
-    await refreshLevel(ctx);
+    await refreshLevel(pi, ctx);
   });
 
   // Nothing survives the session: the status line and the widget belong to this session

@@ -4,7 +4,6 @@
   "type": "module",
   "description": "Confinement status line, /confine command, and tool_call guard for Pi. Depends on pi-confinement-core.",
   "license": "MIT",
-  "author": "Bia <tribebia@gmail.com>",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/VadimAib/pi-confinement.git"
@@ -47,6 +46,7 @@
     "typebox": ">=1.3.0 <2"
   },
   "dependencies": {
+    "pi-confinement": "^0.1.0",
     "pi-confinement-core": "^0.1.0"
   },
   "devDependencies": {
