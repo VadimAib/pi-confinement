@@ -23,9 +23,9 @@ export interface ConfinementState {
   /** Set when the policy could not be loaded or the backend failed its probe. */
   probeError?: string;
   enabled: boolean;
-  /** In-memory grants from `/confine allow`; lost on restart. */
+  /** In-memory grants from `/confine allow`; lost on `/reload`. */
   sessionAllow: string[];
-  /** In-memory denials from `/confine deny`; lost on restart. */
+  /** In-memory denials from `/confine deny`; lost on `/reload`. */
   sessionDeny: string[];
 }
 

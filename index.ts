@@ -27,6 +27,7 @@ import {
   wrapSpawn,
   loadPolicy,
   probePolicy,
+  shutdown,
   type SandboxPolicy,
   type SpawnSpec,
 } from "pi-confinement-core";
@@ -305,6 +306,12 @@ function registerToolCallGuard(pi: ExtensionAPI): void {
     // The guard is the only hook that runs often enough to notice an edited policy
     // without a watcher. One stat when nothing changed.
     await refreshIfStale(ctx);
+    // Fail closed: if the probe failed or the policy could not be loaded, refuse all
+    // tool calls. The status line already says `unavailable (reason)`; the guard must
+    // match — never continue unsandboxed with only a warning.
+    if (state.probeError !== undefined) {
+      return { block: true, reason: `confinement unavailable: ${state.probeError}` };
+    }
     if (!state.enabled) return undefined;
 
     if (isToolCallEventType("read", event)) {
@@ -350,6 +357,15 @@ export default function (pi: ExtensionAPI): void {
   // only. Pi tears the extension down on quit, reload and session replacement, and a
   // status line left behind would describe a policy that is no longer loaded.
   pi.on("session_shutdown", async (_event, ctx) => {
+    // Release backend resources: `dispose()` on the provider kills the srt-win.exe helper
+    // and clears the .acl-init.lock, so the next process's initialize() does not wait
+    // out a 60 s session lock. Best-effort — one provider failing does not stop the
+    // others, and the status/widget are always cleared.
+    try {
+      await shutdown();
+    } catch {
+      // Teardown must complete regardless.
+    }
     ctx.ui.setStatus("pi-confinement", undefined);
     ctx.ui.setWidget("pi-confinement", undefined);
   });

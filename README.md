@@ -167,8 +167,8 @@ default, and a grant on that directory fails with ACCESS_DENIED (phase-0 finding
 | Command | `/confine` |
 | Tool | `confinement_status` |
 | Widget key | `pi-confinement` |
-| Message type | `pi-confinement` |
 
+Notifications go through `ctx.ui.notify`; no separate typed-message API is used.
 No names from `pi-sandbox` are used.
 
 ## Levels
