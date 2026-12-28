@@ -11,14 +11,14 @@ agent. Depends on [`pi-confinement-core`](https://github.com/VadimAib/pi-confine
 | `/confine` | `status`, `probe`, `test`, `allow`, `deny`, `on`, `off` |
 | `confinement_status` tool | Report the active level and policy from the LLM |
 | `tool_call` guard | Advisory blocking of `read`/`write`/`edit`. Deny wins over allow |
-| Widget | `pi-confinement` widget key with level, policy, and session grants |
-| pi.events | Publishes the active state on the host's shared bus, channel `pi-confinement:state` (exported as `CONFINEMENT_STATE_CHANNEL`), payload `{ level, enabled, probeError? }`. Published on `session_start`, `session_before_switch`, `probe`, `on`, `off` |
+| pi.events | Publishes the active state on the host's shared bus, channel `pi-confinement:state` (exported as `CONFINEMENT_STATE_CHANNEL`), payload `{ session, level, enabled, probeError? }`. The `session` field identifies the emitting session so a parent (orchestrator) can tell subagent/job state apart. Published on `session_start`, `session_before_switch`, `probe`, `on`, `off`, `session_shutdown` |
 
 ## Interoperability
 
-`pi-agent-brief ≥1.1.0` subscribes to `pi-confinement:state` on the host's shared event bus (`pi.events`). The extension publishes `{ level, enabled, probeError? }` on that channel:
+`pi-agent-brief ≥1.1.0` subscribes to `pi-confinement:state` on the host's shared event bus (`pi.events`). The extension publishes `{ session, level, enabled, probeError? }` on that channel:
 
 - `level`: `"none"` | `"policy"` | `"kernel"` — the proven sandbox level
+- `session`: the session id that emitted the event — lets a parent (orchestrator) distinguish its own state from subagent / background job state
 - `enabled`: whether the guard is on (`/confine on` / `off`)
 - `probeError`: present only when the backend probe failed; pi-agent-brief treats this as `unavailable` and **fail-closes** — a job never runs unsandboxed with only a warning
 
@@ -39,6 +39,14 @@ The channel name is exported as `CONFINEMENT_STATE_CHANNEL` from `index.ts`.
 | `probe` | fresh `{ level, enabled, probeError? }` |
 | `/confine on` | `{ level, enabled: true }` |
 | `/confine off` | `{ level, enabled: false }` |
+
+### Orchestrator visibility (parent session)
+
+The parent session subscribes to `pi-confinement:state` on the shared bus and tracks
+the confinement level of every subagent / background job session. The `confinement_status`
+tool reports these remote sessions in its text output and in the structured `details`
+field (`details.remoteSessions`). This lets an orchestrator agent know, without probing,
+whether each child session is running under `none`, `policy`, or `kernel` confinement.
 
 ## Install
 
@@ -197,7 +205,6 @@ default, and a grant on that directory fails with ACCESS_DENIED (phase-0 finding
 |---|---|
 | Command | `/confine` |
 | Tool | `confinement_status` |
-| Widget key | `pi-confinement` |
 
 Notifications go through `ctx.ui.notify`; no separate typed-message API is used.
 No names from `pi-sandbox` are used.

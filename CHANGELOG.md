@@ -1,6 +1,17 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.0] - 2026-12-27
+
+### Added
+- Remote session tracking on the shared event bus: every published state event now
+  carries a `session` field so a parent (orchestrator) can distinguish subagent /
+  background job state from its own. The parent session subscribes to
+  `pi-confinement:state` and tracks each remote session's level, enabled flag, and
+  probe error. `confinement_status` reports remote sessions in both its text output
+  and structured `details.remoteSessions`.
+
+### Removed
+- The `pi-confinement` widget (`ctx.ui.setWidget("pi-confinement", …)`): it was noise in the parent session (the status line already shows the level) and invisible in forked sessions (jobs, subagents have no user-facing UI). Status line and `confinement_status` tool remain.
 
 ## [0.3.1] - 2026-12-23
 

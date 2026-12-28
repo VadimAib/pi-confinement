@@ -8,8 +8,7 @@
  * No prompts: a background job cannot wait for a dialog. Violations appear in the wake
  * message; the user grants with `/confine allow`, the job reruns.
  *
- * Namespacing: `/confine`, `confinement_status`, widget key `pi-confinement`,
- * message type `pi-confinement`. No names from pi-sandbox are used.
+ * Namespacing: `/confine`, `confinement_status`. No names from pi-sandbox are used.
  */
 
 import { homedir } from "node:os";
@@ -62,13 +61,33 @@ let state: ConfinementState = {
 /** The policy file fingerprint the current state was built from. */
 let policyStamp = "";
 
+/** The id of this session, set on session_start. */
+let currentSessionId: string | undefined;
+
+/** Confinement state of other sessions observed on the shared event bus. */
+const remoteSessionStates = new Map<
+  string,
+  { level: "none" | "policy" | "kernel"; enabled: boolean; probeError?: string }
+ >();
+
 /** Event channel shared with other extensions (pi-agent-brief listens on it). */
 export const CONFINEMENT_STATE_CHANNEL = "pi-confinement:state";
 
-/** Publish the current confinement state on the host's shared event bus. */
-function publishState(pi: ExtensionAPI): void {
+/**
+ * Publish the current confinement state on the host's shared event bus.
+ * The `session` field identifies the emitting session so listeners can tell
+ * parent from subagent / background job sessions.
+ */
+function publishState(pi: ExtensionAPI, ctx?: ExtensionContext): void {
   try {
+    let sessionId: string | undefined;
+    try {
+      sessionId = ctx?.sessionManager?.getSessionId?.();
+    } catch {
+      // sessionManager not available in this context
+    }
     pi.events.emit(CONFINEMENT_STATE_CHANNEL, {
+      ...(sessionId !== undefined ? { session: sessionId } : {}),
       level: state.level,
       enabled: state.enabled,
       ...(state.probeError !== undefined ? { probeError: state.probeError } : {}),
@@ -78,7 +97,28 @@ function publishState(pi: ExtensionAPI): void {
   }
 }
 
-/** Load the policy, probe the backend, and repaint the status line and widget. */
+/**
+ * Subscribe to confinement state events from other sessions on the shared bus.
+ * Remote session states are tracked so the parent (orchestrator) session can see
+ * what confinement level each subagent / background job is running under.
+ */
+function subscribeToRemoteSessions(pi: ExtensionAPI): void {
+  try {
+    pi.events.on(CONFINEMENT_STATE_CHANNEL, (payload: any) => {
+      const session = payload.session;
+      if (!session || session === currentSessionId) return;
+      remoteSessionStates.set(session, {
+        level: payload.level ?? "none",
+        enabled: payload.enabled ?? true,
+        ...(payload.probeError !== undefined ? { probeError: payload.probeError } : {}),
+      });
+    });
+  } catch {
+    // No event bus: remote session tracking stays empty.
+  }
+}
+
+/** Load the policy, probe the backend, and repaint the status line. */
 async function refreshLevel(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void> {
   const next = await resolveState(ctx.cwd, probePolicy, loadPolicy);
   // Session grants and the on/off switch survive a refresh.
@@ -88,8 +128,7 @@ async function refreshLevel(pi: ExtensionAPI, ctx: ExtensionContext): Promise<vo
   state = next;
   policyStamp = policyFingerprint(ctx.cwd);
   updateStatus(ctx);
-  updateWidget(ctx);
-  publishState(pi);
+  publishState(pi, ctx);
 }
 
 /**
@@ -106,24 +145,6 @@ async function refreshIfStale(pi: ExtensionAPI, ctx: ExtensionContext): Promise<
 
 function updateStatus(ctx: ExtensionContext): void {
   ctx.ui.setStatus("pi-confinement", statusText(state));
-}
-
-function updateWidget(ctx: ExtensionContext): void {
-  const p = state.policy;
-  const lines = [
-    statusText(state),
-    `enabled: ${state.enabled}`,
-    `policy cwd: ${p.cwd}`,
-    `allowRead: ${p.allowRead.join(", ") || "(none)"}`,
-    `allowWrite: ${p.allowWrite.join(", ") || "(none)"}`,
-    `denyRead: ${p.denyRead.join(", ") || "(none)"}`,
-    `denyWrite: ${p.denyWrite.join(", ") || "(none)"}`,
-    `allowedDomains: ${p.allowedDomains.join(", ") || "(none)"}`,
-    `deniedDomains: ${p.deniedDomains.join(", ") || "(none)"}`,
-    `session allow: ${state.sessionAllow.join(", ") || "(none)"}`,
-    `session deny: ${state.sessionDeny.join(", ") || "(none)"}`,
-  ];
-  ctx.ui.setWidget("pi-confinement", lines);
 }
 
 // ── default canary executor: wrap, then spawn for real ───────────────────────
@@ -206,16 +227,14 @@ function registerConfineCommand(pi: ExtensionAPI): void {
         case "on": {
           state.enabled = true;
           updateStatus(ctx);
-          updateWidget(ctx);
-          publishState(pi);
+          publishState(pi, ctx);
           ctx.ui.notify("confinement enabled", "info");
           break;
         }
         case "off": {
           state.enabled = false;
           updateStatus(ctx);
-          updateWidget(ctx);
-          publishState(pi);
+          publishState(pi, ctx);
           ctx.ui.notify("confinement disabled", "info");
           break;
         }
@@ -233,13 +252,23 @@ function registerConfineCommand(pi: ExtensionAPI): void {
 // ── confinement_status tool ─────────────────────────────────────────────────
 
 function confinementStatusText(): string {
-  return [
+  const lines = [
     statusText(state),
     `enabled: ${state.enabled}`,
     `policy: ${JSON.stringify(state.policy)}`,
     `session allow: ${state.sessionAllow.join(", ") || "(none)"}`,
     `session deny: ${state.sessionDeny.join(", ") || "(none)"}`,
-  ].join("\n");
+  ];
+  if (remoteSessionStates.size > 0) {
+    lines.push("");
+    lines.push(`remote sessions (${remoteSessionStates.size}):`);
+    for (const [sessionId, remote] of remoteSessionStates.entries()) {
+      lines.push(
+        "  " + sessionId + ": " + remote.level + (remote.enabled ? "" : " (off)") + (remote.probeError ? " (" + remote.probeError + ")" : ""),
+      );
+    }
+  }
+  return lines.join("\n");
 }
 
 function registerConfinementStatusTool(pi: ExtensionAPI): void {
@@ -251,7 +280,12 @@ function registerConfinementStatusTool(pi: ExtensionAPI): void {
     async execute() {
       return {
         content: [{ type: "text", text: confinementStatusText() }],
-        details: {},
+        details: {
+          level: state.level,
+          enabled: state.enabled,
+          ...(state.probeError !== undefined ? { probeError: state.probeError } : {}),
+          remoteSessions: Object.fromEntries(remoteSessionStates),
+        },
       };
     },
   } as unknown as ToolDefinition;
@@ -277,7 +311,6 @@ function grant(
   }
   if (effect === "allow") state.sessionAllow.push(target);
   else state.sessionDeny.push(target);
-  updateWidget(ctx);
 
   if (!persist) {
     ctx.ui.notify(
@@ -364,7 +397,10 @@ function registerToolCallGuard(pi: ExtensionAPI): void {
 // ── lifecycle ───────────────────────────────────────────────────────────────
 
 export default function (pi: ExtensionAPI): void {
+  subscribeToRemoteSessions(pi);
+
   pi.on("session_start", async (_event, ctx) => {
+    currentSessionId = ctx?.sessionManager?.getSessionId?.();
     await refreshLevel(pi, ctx);
   });
 
@@ -372,21 +408,41 @@ export default function (pi: ExtensionAPI): void {
     await refreshLevel(pi, ctx);
   });
 
-  // Nothing survives the session: the status line and the widget belong to this session
+  // Nothing survives the session: the status line belongs to this session
   // only. Pi tears the extension down on quit, reload and session replacement, and a
   // status line left behind would describe a policy that is no longer loaded.
   pi.on("session_shutdown", async (_event, ctx) => {
     // Release backend resources: `dispose()` on the provider kills the srt-win.exe helper
     // and clears the .acl-init.lock, so the next process's initialize() does not wait
     // out a 60 s session lock. Best-effort — one provider failing does not stop the
-    // others, and the status/widget are always cleared.
+    // others, and the status line is always cleared.
     try {
       await shutdown();
     } catch {
       // Teardown must complete regardless.
     }
     ctx.ui.setStatus("pi-confinement", undefined);
-    ctx.ui.setWidget("pi-confinement", undefined);
+    // Publish that this session is ending so remote trackers can drop it.
+    try {
+      let sessionId: string | undefined;
+      try {
+        sessionId = ctx?.sessionManager?.getSessionId?.();
+      } catch {
+        // sessionManager not available in this context
+      }
+      pi.events.emit(CONFINEMENT_STATE_CHANNEL, {
+        ...(sessionId !== undefined ? { session: sessionId } : {}),
+        level: "none",
+        enabled: false,
+        probeError: "session ended",
+      });
+    } catch {
+      // Best-effort: a failing bus must not stop teardown.
+    }
+    if (currentSessionId !== undefined) {
+      remoteSessionStates.delete(currentSessionId);
+      currentSessionId = undefined;
+    }
   });
 
   registerConfineCommand(pi);
