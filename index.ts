@@ -127,7 +127,6 @@ async function refreshLevel(pi: ExtensionAPI, ctx: ExtensionContext): Promise<vo
   next.sessionDeny = state.sessionDeny;
   state = next;
   policyStamp = policyFingerprint(ctx.cwd);
-  updateStatus(ctx);
   publishState(pi, ctx);
 }
 
@@ -143,9 +142,6 @@ async function refreshIfStale(pi: ExtensionAPI, ctx: ExtensionContext): Promise<
   await refreshLevel(pi, ctx);
 }
 
-function updateStatus(ctx: ExtensionContext): void {
-  ctx.ui.setStatus("pi-confinement", statusText(state));
-}
 
 // ── default canary executor: wrap, then spawn for real ───────────────────────
 
@@ -226,14 +222,14 @@ function registerConfineCommand(pi: ExtensionAPI): void {
         }
         case "on": {
           state.enabled = true;
-          updateStatus(ctx);
+
           publishState(pi, ctx);
           ctx.ui.notify("confinement enabled", "info");
           break;
         }
         case "off": {
           state.enabled = false;
-          updateStatus(ctx);
+
           publishState(pi, ctx);
           ctx.ui.notify("confinement disabled", "info");
           break;
@@ -421,7 +417,6 @@ export default function (pi: ExtensionAPI): void {
     } catch {
       // Teardown must complete regardless.
     }
-    ctx.ui.setStatus("pi-confinement", undefined);
     // Publish that this session is ending so remote trackers can drop it.
     try {
       let sessionId: string | undefined;

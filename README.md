@@ -1,13 +1,13 @@
 # pi-confinement
 
-Confinement status line, `/confine` command, and `tool_call` guard for the Pi coding
+Confinement, `/confine` command, and `tool_call` guard for the Pi coding
 agent. Depends on [`pi-confinement-core`](https://github.com/VadimAib/pi-confinement-core).
 
 ## What it does
 
 | Feature | What |
 |---|---|
-| Status line | The level the backend **proved**, always visible. A failed probe shows `confinement: unavailable (reason)`, never the configured level |
+| Status line | Removed in 0.4.1. Use `/confine status` or the `confinement_status` tool to check the active level |
 | `/confine` | `status`, `probe`, `test`, `allow`, `deny`, `on`, `off` |
 | `confinement_status` tool | Report the active level and policy from the LLM |
 | `tool_call` guard | Advisory blocking of `read`/`write`/`edit`. Deny wins over allow |
@@ -26,7 +26,7 @@ Published on `session_start`, `session_before_switch`, `probe`, and the `on`/`of
 
 ### Wire contract
 
-`level` in the event payload is always one of `"none"`, `"policy"`, `"kernel"` — **never `"unavailable"`**. When the backend probe fails, `pi-confinement` sends `level: "none"` together with `probeError: <reason>`. Consumers such as `pi-agent-brief` interpret any `probeError` as `"unavailable"` locally and fail closed: the status line renders `confinement: unavailable (<reason>)`, but the event payload itself keeps `level: "none"`.
+`level` in the event payload is always one of `"none"`, `"policy"`, `"kernel"` — **never `"unavailable"`**. When the backend probe fails, `pi-confinement` sends `level: "none"` together with `probeError: <reason>`. Consumers such as `pi-agent-brief` interpret any `probeError` as `"unavailable"` locally and fail closed: the event payload itself keeps `level: "none"`.
 
 The channel name is exported as `CONFINEMENT_STATE_CHANNEL` from `index.ts`.
 
@@ -115,7 +115,7 @@ When a release is made, publish `pi-confinement-core` first, then `pi-confinemen
 
 ## What this does not cover
 
-Read this before trusting the status line.
+Read this before trusting the sandbox level.
 
 - **`bash` is not guarded by this extension.** The `tool_call` guard covers `read`,
   `write` and `edit` only. With `pi-sandbox` absent, a `bash` command is not confined at
